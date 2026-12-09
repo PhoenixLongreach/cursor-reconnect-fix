@@ -19,14 +19,8 @@ namespace CursorReconnectFix
 
         private void Awake()
         {
-            if (Application.platform != RuntimePlatform.WindowsPlayer || Application.isBatchMode)
+            if (Application.platform != RuntimePlatform.WindowsPlayer || Application.isBatchMode || IsRunningUnderWine())
                 return;
-
-            if (IsRunningUnderWine())
-            {
-                Logger.LogInfo("Cursor recovery is disabled under Wine and Proton.");
-                return;
-            }
 
             RoR2Application.onLateUpdate += CheckCursor;
         }
@@ -41,20 +35,20 @@ namespace CursorReconnectFix
         private void OnApplicationFocus(bool hasFocus)
         {
             if (!hasFocus)
-                ReleasePointer();
+                UndoHideAdjustments();
         }
 
         private void OnDestroy()
         {
             RoR2Application.onLateUpdate -= CheckCursor;
-            ReleasePointer();
+            UndoHideAdjustments();
         }
 
         private void CheckCursor()
         {
             if (!Application.isFocused || Cursor.visible)
             {
-                ReleasePointer();
+                UndoHideAdjustments();
                 return;
             }
 
@@ -67,7 +61,7 @@ namespace CursorReconnectFix
             var info = new CursorInfo { Size = CursorInfoSize };
             if (!GetCursorInfo(ref info))
             {
-                ReleasePointer();
+                UndoHideAdjustments();
                 return;
             }
 
@@ -75,29 +69,26 @@ namespace CursorReconnectFix
             if (!pointerShowing && hideAdjustments == 0)
                 return;
 
-            if (!IsPointerOverGame(info.Position))
+            if (!IsInsideFocusedGameWindow(info.Position))
             {
-                ReleasePointer();
+                UndoHideAdjustments();
                 return;
             }
 
-            if (!pointerShowing || hideAdjustments == MaxHideAdjustments)
+            if (!pointerShowing)
                 return;
 
-            // Mouse movement can replace a cursor shape. A negative display count hides any shape.
-            int previousAdjustments = hideAdjustments;
-            int displayCount;
-            do
+            // Windows hides the pointer when its display count is negative.
+            while (hideAdjustments < MaxHideAdjustments)
             {
-                displayCount = ShowCursor(false);
+                int displayCount = ShowCursor(false);
                 hideAdjustments++;
-            } while (displayCount >= 0 && hideAdjustments < MaxHideAdjustments);
-
-            if (previousAdjustments == 0 || hideAdjustments == MaxHideAdjustments)
-                Logger.LogInfo("Adjusted Windows cursor visibility (display count " + displayCount + ").");
+                if (displayCount < 0)
+                    break;
+            }
         }
 
-        private static bool IsPointerOverGame(Point position)
+        private static bool IsInsideFocusedGameWindow(Point position)
         {
             IntPtr window = GetForegroundWindow();
             uint windowProcess;
@@ -110,7 +101,7 @@ namespace CursorReconnectFix
                    client.Contains(position) && GetForegroundWindow() == window;
         }
 
-        private void ReleasePointer()
+        private void UndoHideAdjustments()
         {
             // Balance only the calls made by this plugin.
             while (hideAdjustments > 0)
