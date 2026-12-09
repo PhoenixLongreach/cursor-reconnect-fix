@@ -6,15 +6,14 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.5")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.6")]
     public sealed class Plugin : BaseUnityPlugin
     {
-        private const float CheckInterval = 0.1f;
         private const uint CursorShowing = 1;
         private const int MaxHideAdjustments = 8;
         private static readonly int CursorInfoSize = Marshal.SizeOf(typeof(CursorInfo));
 
-        private float nextCheck;
+        private bool recoveryEnabled;
         private int hideAdjustments;
 
         private void Awake()
@@ -28,7 +27,9 @@ namespace CursorReconnectFix
                 return;
             }
 
-            RoR2Application.onLateUpdate += CheckCursor;
+            recoveryEnabled = true;
+            if (Application.isFocused)
+                RoR2Application.onLateUpdate += CheckCursorAfterFocus;
         }
 
         private static bool IsRunningUnderWine()
@@ -40,48 +41,36 @@ namespace CursorReconnectFix
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (!hasFocus)
+            if (!recoveryEnabled)
+                return;
+
+            RoR2Application.onLateUpdate -= CheckCursorAfterFocus;
+            if (hasFocus)
+                RoR2Application.onLateUpdate += CheckCursorAfterFocus;
+            else
                 ReleasePointer();
         }
 
         private void OnDestroy()
         {
-            RoR2Application.onLateUpdate -= CheckCursor;
+            RoR2Application.onLateUpdate -= CheckCursorAfterFocus;
             ReleasePointer();
         }
 
-        private void CheckCursor()
+        private void CheckCursorAfterFocus()
         {
+            // Let the game apply its cursor mode, then check once for this focus change.
+            RoR2Application.onLateUpdate -= CheckCursorAfterFocus;
             if (!Application.isFocused || Cursor.visible)
-            {
-                ReleasePointer();
-                return;
-            }
-
-            float now = Time.realtimeSinceStartup;
-            if (now < nextCheck)
                 return;
 
-            nextCheck = now + CheckInterval;
-
+            Logger.LogDebug("Checking Windows cursor visibility after focus gain.");
             var info = new CursorInfo { Size = CursorInfoSize };
             if (!GetCursorInfo(ref info))
-            {
-                ReleasePointer();
                 return;
-            }
 
             bool pointerShowing = (info.Flags & CursorShowing) != 0 && info.Handle != IntPtr.Zero;
-            if (!pointerShowing && hideAdjustments == 0)
-                return;
-
-            if (!IsPointerOverGame(info.Position))
-            {
-                ReleasePointer();
-                return;
-            }
-
-            if (!pointerShowing || hideAdjustments == MaxHideAdjustments)
+            if (!pointerShowing || hideAdjustments == MaxHideAdjustments || !IsPointerOverGame(info.Position))
                 return;
 
             // Mouse movement can replace a cursor shape. A negative display count hides any shape.

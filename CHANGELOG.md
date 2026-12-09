@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 (focus-only test)
+
+Check cursor visibility once after gaining focus and release the adjustment on focus loss.
+
 ## 0.1.5
 
 Hide the Windows pointer after reconnecting and leave cursor confinement to the game.

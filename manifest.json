@@ -1,7 +1,7 @@
 {
   "name": "CursorReconnectFix",
-  "version_number": "0.1.5",
+  "version_number": "0.1.6",
   "website_url": "https://github.com/PhoenixLongreach/cursor-reconnect-fix",
-  "description": "Hides the Windows pointer when it reappears in Risk of Rain 2 after a mouse reconnect or KVM switch.",
+  "description": "Focus-only test build. Alt-Tab out of Risk of Rain 2 and back to hide the Windows pointer after reconnecting a mouse.",
   "dependencies": ["bbepis-BepInExPack-5.4.2122"]
 }
