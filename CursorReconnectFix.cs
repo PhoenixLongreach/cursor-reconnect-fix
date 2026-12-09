@@ -6,22 +6,18 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.2")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.3")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const float CheckInterval = 0.1f;
         private const uint CursorShowing = 1;
-        private const uint WmSetCursor = 0x0020;
-        private const uint WmNcDestroy = 0x0082;
-        private const int HitClient = 1;
+        private const int MaxHideAdjustments = 8;
         private static readonly int CursorInfoSize = Marshal.SizeOf(typeof(CursorInfo));
 
         private float nextCheck;
         private Rect appliedClip;
         private CursorLockMode appliedMode;
-        private bool hidePointer;
-        private IntPtr subclassedWindow;
-        private WindowSubclass windowSubclass;
+        private int hideAdjustments;
 
         private void Awake()
         {
@@ -33,7 +29,7 @@ namespace CursorReconnectFix
         {
             if (!hasFocus)
             {
-                hidePointer = false;
+                ReleasePointer();
                 ReleaseClip();
             }
         }
@@ -41,7 +37,7 @@ namespace CursorReconnectFix
         private void OnDestroy()
         {
             RoR2Application.onLateUpdate -= CheckCursor;
-            RemoveCursorSubclass();
+            ReleasePointer();
             ReleaseClip();
         }
 
@@ -50,7 +46,10 @@ namespace CursorReconnectFix
             // Read the mode after RoR2 and other cursor mods have updated it.
             CursorLockMode mode = Cursor.lockState;
             bool focused = Application.isFocused;
-            hidePointer = focused && !Cursor.visible;
+            bool hidePointer = focused && !Cursor.visible;
+            if (!hidePointer)
+                ReleasePointer();
+
             if (!focused || mode == CursorLockMode.None)
                 ReleaseClip();
 
@@ -65,6 +64,7 @@ namespace CursorReconnectFix
             if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out windowProcess) == 0 ||
                 windowProcess != GetCurrentProcessId())
             {
+                ReleasePointer();
                 ReleaseClip();
                 return;
             }
@@ -84,54 +84,40 @@ namespace CursorReconnectFix
                 RestoreClip(window, mode, client);
 
             var info = new CursorInfo { Size = CursorInfoSize };
-            if (!hidePointer || !GetCursorInfo(ref info) || (info.Flags & CursorShowing) == 0 ||
-                info.Handle == IntPtr.Zero || !client.Contains(info.Position) || GetForegroundWindow() != window)
+            if (!hidePointer || !GetCursorInfo(ref info))
                 return;
 
-            // The next mouse movement may select the desktop cursor again. Keep it hidden in the client area.
-            EnsureCursorSubclass(window);
-            SetCursor(IntPtr.Zero);
-        }
-
-        private void EnsureCursorSubclass(IntPtr window)
-        {
-            if (subclassedWindow == window)
+            if (!client.Contains(info.Position) || GetForegroundWindow() != window)
+            {
+                ReleasePointer();
                 return;
-
-            RemoveCursorSubclass();
-            if (windowSubclass == null)
-                windowSubclass = HandleWindowMessage;
-
-            if (SetWindowSubclass(window, windowSubclass, UIntPtr.Zero, UIntPtr.Zero))
-            {
-                subclassedWindow = window;
-                Logger.LogInfo("Restored Windows pointer hiding for the game window.");
-            }
-        }
-
-        private IntPtr HandleWindowMessage(IntPtr window, uint message, UIntPtr wParam,
-            IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData)
-        {
-            if (message == WmSetCursor && hidePointer && (lParam.ToInt64() & 0xffff) == HitClient &&
-                GetForegroundWindow() == window)
-            {
-                SetCursor(IntPtr.Zero);
-                return new IntPtr(1);
             }
 
-            if (message == WmNcDestroy)
-                RemoveCursorSubclass();
-
-            return DefSubclassProc(window, message, wParam, lParam);
-        }
-
-        private void RemoveCursorSubclass()
-        {
-            if (subclassedWindow == IntPtr.Zero)
+            if ((info.Flags & CursorShowing) == 0 || info.Handle == IntPtr.Zero ||
+                hideAdjustments == MaxHideAdjustments)
                 return;
 
-            RemoveWindowSubclass(subclassedWindow, windowSubclass, UIntPtr.Zero);
-            subclassedWindow = IntPtr.Zero;
+            // Mouse movement can replace a cursor shape. A negative display count hides any shape.
+            int previousAdjustments = hideAdjustments;
+            int displayCount;
+            do
+            {
+                displayCount = ShowCursor(false);
+                hideAdjustments++;
+            } while (displayCount >= 0 && hideAdjustments < MaxHideAdjustments);
+
+            if (previousAdjustments == 0 || hideAdjustments == MaxHideAdjustments)
+                Logger.LogInfo("Adjusted Windows cursor visibility (display count " + displayCount + ").");
+        }
+
+        private void ReleasePointer()
+        {
+            // Balance only the calls made by this plugin.
+            while (hideAdjustments > 0)
+            {
+                ShowCursor(true);
+                hideAdjustments--;
+            }
         }
 
         private void RestoreClip(IntPtr window, CursorLockMode mode, Rect client)
@@ -243,25 +229,10 @@ namespace CursorReconnectFix
         private static extern bool GetCursorInfo(ref CursorInfo info);
 
         [DllImport("user32.dll")]
-        private static extern IntPtr SetCursor(IntPtr cursor);
+        private static extern int ShowCursor([MarshalAs(UnmanagedType.Bool)] bool show);
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentProcessId();
 
-        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
-        private delegate IntPtr WindowSubclass(IntPtr window, uint message, UIntPtr wParam,
-            IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData);
-
-        [DllImport("comctl32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool SetWindowSubclass(IntPtr window, WindowSubclass callback,
-            UIntPtr subclassId, UIntPtr referenceData);
-
-        [DllImport("comctl32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RemoveWindowSubclass(IntPtr window, WindowSubclass callback, UIntPtr subclassId);
-
-        [DllImport("comctl32.dll")]
-        private static extern IntPtr DefSubclassProc(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
     }
 }
