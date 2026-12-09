@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.6")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.5")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const uint CursorShowing = 1;
