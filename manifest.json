@@ -1,7 +1,7 @@
 {
   "name": "CursorReconnectFix",
-  "version_number": "1.0.0",
+  "version_number": "1.0.1",
   "website_url": "https://github.com/PhoenixLongreach/cursor-reconnect-fix",
-  "description": "Hides the Windows pointer when it reappears in Risk of Rain 2 after a mouse reconnect or KVM switch.",
+  "description": "Fixes the mouse pointer/cursor not going away, for whatever reason.",
   "dependencies": ["bbepis-BepInExPack-5.4.2122"]
 }

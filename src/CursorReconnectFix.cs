@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "1.0.0")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "1.0.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const float CheckInterval = 2f;

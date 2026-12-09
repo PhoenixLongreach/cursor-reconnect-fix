@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Update the Thunderstore package description.
+
 ## 1.0.0
 
 - Check for a reappearing Windows pointer every 2 seconds instead of every 100 ms while the game is focused.
