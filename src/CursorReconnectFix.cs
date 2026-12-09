@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.4")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.5")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const float CheckInterval = 0.1f;
@@ -15,8 +15,6 @@ namespace CursorReconnectFix
         private static readonly int CursorInfoSize = Marshal.SizeOf(typeof(CursorInfo));
 
         private float nextCheck;
-        private Rect appliedClip;
-        private CursorLockMode appliedMode;
         private int hideAdjustments;
 
         private void Awake()
@@ -43,73 +41,47 @@ namespace CursorReconnectFix
         private void OnApplicationFocus(bool hasFocus)
         {
             if (!hasFocus)
-            {
                 ReleasePointer();
-                ReleaseClip();
-            }
         }
 
         private void OnDestroy()
         {
             RoR2Application.onLateUpdate -= CheckCursor;
             ReleasePointer();
-            ReleaseClip();
         }
 
         private void CheckCursor()
         {
-            // Read the mode after RoR2 and other cursor mods have updated it.
-            CursorLockMode mode = Cursor.lockState;
-            bool focused = Application.isFocused;
-            bool hidePointer = focused && !Cursor.visible;
-            if (!hidePointer)
+            if (!Application.isFocused || Cursor.visible)
+            {
                 ReleasePointer();
-
-            if (!focused || mode == CursorLockMode.None)
-                ReleaseClip();
+                return;
+            }
 
             float now = Time.realtimeSinceStartup;
-            if (!focused || now < nextCheck)
+            if (now < nextCheck)
                 return;
 
             nextCheck = now + CheckInterval;
 
-            IntPtr window = GetForegroundWindow();
-            uint windowProcess;
-            if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out windowProcess) == 0 ||
-                windowProcess != GetCurrentProcessId())
-            {
-                ReleasePointer();
-                ReleaseClip();
-                return;
-            }
-
-            Rect client;
-            var origin = new Point();
-            if (!GetClientRect(window, out client) || client.Right <= 0 || client.Bottom <= 0 ||
-                !ClientToScreen(window, ref origin))
-                return;
-
-            client.Left += origin.X;
-            client.Right += origin.X;
-            client.Top += origin.Y;
-            client.Bottom += origin.Y;
-
-            if (mode != CursorLockMode.None)
-                RestoreClip(window, mode, client);
-
             var info = new CursorInfo { Size = CursorInfoSize };
-            if (!hidePointer || !GetCursorInfo(ref info))
-                return;
-
-            if (!client.Contains(info.Position) || GetForegroundWindow() != window)
+            if (!GetCursorInfo(ref info))
             {
                 ReleasePointer();
                 return;
             }
 
-            if ((info.Flags & CursorShowing) == 0 || info.Handle == IntPtr.Zero ||
-                hideAdjustments == MaxHideAdjustments)
+            bool pointerShowing = (info.Flags & CursorShowing) != 0 && info.Handle != IntPtr.Zero;
+            if (!pointerShowing && hideAdjustments == 0)
+                return;
+
+            if (!IsPointerOverGame(info.Position))
+            {
+                ReleasePointer();
+                return;
+            }
+
+            if (!pointerShowing || hideAdjustments == MaxHideAdjustments)
                 return;
 
             // Mouse movement can replace a cursor shape. A negative display count hides any shape.
@@ -125,6 +97,19 @@ namespace CursorReconnectFix
                 Logger.LogInfo("Adjusted Windows cursor visibility (display count " + displayCount + ").");
         }
 
+        private static bool IsPointerOverGame(Point position)
+        {
+            IntPtr window = GetForegroundWindow();
+            uint windowProcess;
+            if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out windowProcess) == 0 ||
+                windowProcess != GetCurrentProcessId())
+                return false;
+
+            Rect client;
+            return GetClientRect(window, out client) && ScreenToClient(window, ref position) &&
+                   client.Contains(position) && GetForegroundWindow() == window;
+        }
+
         private void ReleasePointer()
         {
             // Balance only the calls made by this plugin.
@@ -133,48 +118,6 @@ namespace CursorReconnectFix
                 ShowCursor(true);
                 hideAdjustments--;
             }
-        }
-
-        private void RestoreClip(IntPtr window, CursorLockMode mode, Rect client)
-        {
-            Rect current;
-            if (!GetClipCursor(out current))
-                return;
-
-            Rect expected = client;
-            if (mode == CursorLockMode.Locked)
-            {
-                expected.Left = client.Left + (client.Right - client.Left) / 2;
-                expected.Top = client.Top + (client.Bottom - client.Top) / 2;
-                expected.Right = expected.Left + 1;
-                expected.Bottom = expected.Top + 1;
-            }
-
-            // Unity's client coordinates can differ by a pixel from the Win32 clip.
-            if (current.Matches(expected, 2) || GetForegroundWindow() != window)
-                return;
-
-            if (ClipCursor(ref expected))
-            {
-                if (appliedMode != mode || !appliedClip.Matches(expected, 0))
-                    Logger.LogInfo("Restored Windows cursor confinement (" + mode + ").");
-
-                appliedClip = expected;
-                appliedMode = mode;
-            }
-        }
-
-        private void ReleaseClip()
-        {
-            if (appliedMode == CursorLockMode.None)
-                return;
-
-            // The game or Windows may have already replaced our clip.
-            Rect current;
-            if (GetClipCursor(out current) && current.Matches(appliedClip, 0))
-                ReleaseCursorClip(IntPtr.Zero);
-
-            appliedMode = CursorLockMode.None;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -195,12 +138,6 @@ namespace CursorReconnectFix
             public bool Contains(Point point)
             {
                 return point.X >= Left && point.X < Right && point.Y >= Top && point.Y < Bottom;
-            }
-
-            public bool Matches(Rect other, int tolerance)
-            {
-                return Math.Abs(Left - other.Left) <= tolerance && Math.Abs(Top - other.Top) <= tolerance &&
-                       Math.Abs(Right - other.Right) <= tolerance && Math.Abs(Bottom - other.Bottom) <= tolerance;
             }
         }
 
@@ -225,19 +162,7 @@ namespace CursorReconnectFix
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ClientToScreen(IntPtr window, ref Point point);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetClipCursor(out Rect rect);
-
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ClipCursor(ref Rect rect);
-
-        [DllImport("user32.dll", EntryPoint = "ClipCursor")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool ReleaseCursorClip(IntPtr rect);
+        private static extern bool ScreenToClient(IntPtr window, ref Point position);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

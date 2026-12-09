@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Hide the Windows pointer after reconnecting and leave cursor confinement to the game.
+
 ## 0.1.4
 
 Skip cursor recovery under Wine and Proton.
