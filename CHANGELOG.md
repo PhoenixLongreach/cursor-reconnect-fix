@@ -2,7 +2,7 @@
 
 ## 1.0.1
 
-- Update the Thunderstore package description.
+- updated manifest description, by a human.
 
 ## 1.0.0
 
