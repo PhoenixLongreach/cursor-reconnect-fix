@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $managed = Join-Path $GameDirectory 'Risk of Rain 2_Data\Managed'
 $references = @(
@@ -23,12 +24,12 @@ foreach ($path in @($compiler) + $references) {
     }
 }
 
-$buildDirectory = Join-Path $PSScriptRoot 'build'
+$buildDirectory = Join-Path $project 'build'
 $null = New-Item -ItemType Directory -Path $buildDirectory -Force
 $output = Join-Path $buildDirectory 'CursorReconnectFix.dll'
 $referenceArguments = $references | ForEach-Object { "/reference:$_" }
 
-& $compiler /nologo /target:library /optimize+ /warnaserror+ "/out:$output" @referenceArguments (Join-Path $PSScriptRoot 'CursorReconnectFix.cs')
+& $compiler /nologo /target:library /optimize+ /warnaserror+ "/out:$output" @referenceArguments (Join-Path $project 'src\CursorReconnectFix.cs')
 if ($LASTEXITCODE -ne 0) {
     throw "C# compilation failed (exit code $LASTEXITCODE)"
 }

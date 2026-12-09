@@ -1,23 +1,5 @@
 # Cursor Reconnect Fix
 
-A Windows client-side mod for Risk of Rain 2. It restores cursor confinement and hides the Windows pointer after a mouse disconnect, reconnect, or KVM switch.
+Stupid little mod I made because I was getting annoyed that my mouse cursor would be visible after using my KVM switch (disconnecting the mouse and reconnecting it). Works on windows, no idea about other platforms.
 
-The mod follows the game’s cursor mode while Risk of Rain 2 is in the foreground. It preserves the in-game menu cursor, CursorFreedom2’s free cursor movement, and normal alt-tabbing.
-
-## Multiplayer
-
-Install it on the client with the cursor issue. The mod leaves Risk of Rain 2’s network compatibility hash alone, so compatible modded and unmodded players and servers can still connect. Other mods can have their own multiplayer requirements.
-
-## Install
-
-Install through Thunderstore or place `CursorReconnectFix.dll` in the profile’s `BepInEx/plugins` folder. The mod requires BepInEx 5.
-
-## Build
-
-Run from the project directory in PowerShell with an installed copy of Risk of Rain 2 and a BepInEx 5 profile. The script uses the Windows .NET Framework C# compiler and the assemblies from those installations.
-
-```powershell
-.\build.ps1 -GameDirectory '<Risk of Rain 2 folder>' -BepInExDirectory '<profile BepInEx folder>'
-```
-
-The plugin is written to `build/CursorReconnectFix.dll`. Run `./package.ps1` after building to create the Thunderstore ZIP.
+Generated with Codex since I haven't programmed in C# since university (see: [Cretaceous period](https://en.wikipedia.org/wiki/Cretaceous) ). The icon is drawn by yours truly (a human).
