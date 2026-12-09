@@ -9,7 +9,7 @@ namespace CursorReconnectFix
     [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.5")]
     public sealed class Plugin : BaseUnityPlugin
     {
-        private const float CheckInterval = 1f;
+        private const float CheckInterval = 2f;
         private const uint CursorShowing = 1;
         private const int MaxHideAdjustments = 8;
         private static readonly int CursorInfoSize = Marshal.SizeOf(typeof(CursorInfo));
