@@ -12,7 +12,7 @@ namespace CursorReconnectFix
         private const float CheckInterval = 2f;
         private const uint CursorShowing = 1;
         private const int MaxHideAdjustments = 8;
-        private static readonly int CursorInfoSize = Marshal.SizeOf(typeof(CursorInfo));
+        private static readonly int CursorInfoSize = Marshal.SizeOf<CursorInfo>();
 
         private float nextCheck;
         private int hideAdjustments;
@@ -168,7 +168,8 @@ namespace CursorReconnectFix
         [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode, ExactSpelling = true)]
         private static extern IntPtr GetModuleHandle(string moduleName);
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
-        private static extern IntPtr GetProcAddress(IntPtr module, string exportName);
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true,
+            BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, [MarshalAs(UnmanagedType.LPStr)] string exportName);
     }
 }
