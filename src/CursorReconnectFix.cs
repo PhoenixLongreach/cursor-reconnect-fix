@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace CursorReconnectFix
 {
-    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.3")]
+    [BepInPlugin("com.teamdoublesunrise.ror2.cursorreconnectfix", "Cursor Reconnect Fix", "0.1.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private const float CheckInterval = 0.1f;
@@ -21,8 +21,23 @@ namespace CursorReconnectFix
 
         private void Awake()
         {
-            if (Application.platform == RuntimePlatform.WindowsPlayer && !Application.isBatchMode)
-                RoR2Application.onLateUpdate += CheckCursor;
+            if (Application.platform != RuntimePlatform.WindowsPlayer || Application.isBatchMode)
+                return;
+
+            if (IsRunningUnderWine())
+            {
+                Logger.LogInfo("Cursor recovery is disabled under Wine and Proton.");
+                return;
+            }
+
+            RoR2Application.onLateUpdate += CheckCursor;
+        }
+
+        private static bool IsRunningUnderWine()
+        {
+            // Proton runs the Windows player, but Wine's ntdll has this additional export.
+            IntPtr ntdll = GetModuleHandle("ntdll.dll");
+            return ntdll != IntPtr.Zero && GetProcAddress(ntdll, "wine_get_version") != IntPtr.Zero;
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -234,5 +249,10 @@ namespace CursorReconnectFix
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentProcessId();
 
+        [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        private static extern IntPtr GetModuleHandle(string moduleName);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
+        private static extern IntPtr GetProcAddress(IntPtr module, string exportName);
     }
 }
